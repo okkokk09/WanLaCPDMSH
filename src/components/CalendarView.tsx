@@ -41,6 +41,7 @@ interface CalendarViewProps {
   selectedFiscalYear?: number | 'all';                       // ปีงบประมาณที่เลือกแสดงผล
   availableFiscalYears?: number[];                            // รายการปีงบประมาณที่มีข้อมูล
   onSelectFiscalYear?: (fy: number | 'all') => void;          // ฟังก์ชันสลับปีงบประมาณ
+  holidaysVersion?: number;                                   // เวอร์ชันวันหยุดพิเศษที่ซิงก์จากภายนอก
 }
 
 /**
@@ -68,6 +69,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   selectedFiscalYear: selectedFiscalYearProp,
   availableFiscalYears: availableFiscalYearsProp,
   onSelectFiscalYear,
+  holidaysVersion = 0,
 }) => {
   const today = new Date();
   const currentFY = getCurrentFiscalYear();
@@ -205,7 +207,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // คำนวณช่องตารางปฏิทิน 35-42 ช่อง (รวมวันของเดือนก่อนหน้าและเดือนถัดไป)
   const calendarCells = useMemo(() => {
     return getMonthCalendarCells(currentYear, currentMonth);
-  }, [currentYear, currentMonth]);
+  }, [currentYear, currentMonth, holidaysVersion]);
 
   // รายชื่อกลุ่มงานทั้งหมดที่ไม่ซ้ำกัน
   const departments = useMemo(() => {
@@ -225,10 +227,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       }));
   }, [detailDate, activeFiscalYear, filteredRecords, staffMap]);
 
-  // ข้อมูลวันหยุดนักขัตฤกษ์ของวันที่ถูกคลิกเลือก (ถ้ามี)
+  // ข้อมูลวันหยุดนักขัตฤกษ์/วันหยุดพิเศษของวันที่ถูกคลิกเลือก (ถ้ามี)
   const detailHoliday = useMemo(() => {
     return detailDate ? getHolidayInfo(detailDate) : null;
-  }, [detailDate]);
+  }, [detailDate, holidaysVersion]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2.5 animate-in fade-in duration-200 overflow-hidden">
@@ -413,6 +415,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 className={`min-h-0 p-1 sm:p-1.5 flex flex-col justify-between transition-colors cursor-pointer relative group overflow-hidden ${
                   !cell.isCurrentMonth
                     ? 'bg-slate-50/50 dark:bg-slate-950/50 text-slate-300 dark:text-slate-600 opacity-50'
+                    : cell.holiday?.isSpecial
+                    ? 'bg-amber-50/45 dark:bg-amber-950/25 hover:bg-amber-100/50 dark:hover:bg-amber-900/40'
                     : cell.holiday
                     ? 'bg-rose-50/35 dark:bg-rose-950/25 hover:bg-rose-100/50 dark:hover:bg-rose-900/40'
                     : cell.isWeekend
@@ -455,10 +459,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {/* Holiday Badge */}
                   {cell.holiday && cell.isCurrentMonth && (
                     <div
-                      className="mt-0.5 px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 text-[10px] font-semibold truncate border border-rose-200 dark:border-rose-900 flex items-center gap-1 shadow-2xs"
-                      title={`วันหยุดราชการ: ${cell.holiday.name}`}
+                      className={`mt-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold truncate border flex items-center gap-1 shadow-2xs ${
+                        cell.holiday.isSpecial
+                          ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                          : 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-900'
+                      }`}
+                      title={`${cell.holiday.isSpecial ? 'วันหยุดราชการกรณีพิเศษ' : 'วันหยุดราชการ'}: ${cell.holiday.name}`}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          cell.holiday.isSpecial ? 'bg-amber-500' : 'bg-rose-500'
+                        }`}
+                      />
                       <span className="truncate">{cell.holiday.name}</span>
                     </div>
                   )}
@@ -505,6 +517,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900/60" />
             <span className="font-semibold">วันหยุดราชการ</span>
           </div>
+          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 text-[11px] font-medium shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900/60" />
+            <span className="font-semibold">วันหยุดพิเศษ</span>
+          </div>
           {LEAVE_TYPES.map((t) => (
             <div
               key={t.id}
@@ -549,17 +565,43 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             <div className="p-6 space-y-4">
-              {/* Public Holiday Banner */}
+              {/* Public / Special Holiday Banner */}
               {detailHoliday && (
-                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-xl flex items-center gap-3 text-rose-800 dark:text-rose-300">
-                  <div className="p-2 bg-rose-100 dark:bg-rose-900/60 rounded-lg text-rose-600 dark:text-rose-400 shrink-0">
+                <div
+                  className={`p-3.5 border rounded-xl flex items-center gap-3 ${
+                    detailHoliday.isSpecial
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300'
+                  }`}
+                >
+                  <div
+                    className={`p-2 rounded-lg shrink-0 ${
+                      detailHoliday.isSpecial
+                        ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-400'
+                        : 'bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
                     <Flag className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
-                      วันหยุดราชการ
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider block ${
+                        detailHoliday.isSpecial
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {detailHoliday.isSpecial ? 'วันหยุดราชการกรณีพิเศษ (ตามมติ ครม.)' : 'วันหยุดราชการ'}
                     </span>
-                    <span className="text-sm font-bold text-rose-950 dark:text-rose-200">{detailHoliday.name}</span>
+                    <span
+                      className={`text-sm font-bold ${
+                        detailHoliday.isSpecial
+                          ? 'text-amber-950 dark:text-amber-100'
+                          : 'text-rose-950 dark:text-rose-200'
+                      }`}
+                    >
+                      {detailHoliday.name}
+                    </span>
                   </div>
                 </div>
               )}

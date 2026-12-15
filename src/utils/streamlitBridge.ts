@@ -1,13 +1,15 @@
 import type { LeaveRecord } from '../types';
+import type { ExternalHolidayInput } from './holidays';
 
 /**
  * โครงสร้างข้อมูล Arguments ที่ Streamlit ส่งมาให้ React ผ่านข้อความ 'streamlit:render'
  */
 export interface StreamlitArgs {
-  records?: LeaveRecord[];      // รายการประวัติการลาที่ดึงมาจาก records.json บนเซิร์ฟเวอร์
-  githubSynced?: boolean;       // สถานะการบันทึก/Sync กับ GitHub สำเร็จหรือไม่
-  githubMessage?: string;       // ข้อความแจ้งเตือนหรือข้อผิดพลาดจากการ Sync กับ GitHub
-  hasGithubToken?: boolean;     // แจ้งว่าเซิร์ฟเวอร์มี GITHUB_TOKEN หรือไม่
+  records?: LeaveRecord[];                    // รายการประวัติการลาที่ดึงมาจาก records.json บนเซิร์ฟเวอร์
+  externalHolidays?: ExternalHolidayInput[];  // รายการวันหยุดราชการ/วันหยุดพิเศษที่ดึงอัตโนมัติจาก Google Calendar
+  githubSynced?: boolean;                     // สถานะการบันทึก/Sync กับ GitHub สำเร็จหรือไม่
+  githubMessage?: string;                     // ข้อความแจ้งเตือนหรือข้อผิดพลาดจากการ Sync กับ GitHub
+  hasGithubToken?: boolean;                   // แจ้งว่าเซิร์ฟเวอร์มี GITHUB_TOKEN หรือไม่
 }
 
 /**

@@ -25,6 +25,7 @@ import {
 } from './utils/storage';
 import { initStreamlitBridge, setStreamlitFrameHeight } from './utils/streamlitBridge';
 import { getCurrentFiscalYear, getAvailableFiscalYears } from './utils/dateUtils';
+import { setExternalHolidays } from './utils/holidays';
 
 /**
  * คอมโพเนนต์หลักของระบบ (App Component)
@@ -65,6 +66,8 @@ export const App: React.FC = () => {
   // ข้อมูลบุคลากรและประวัติการลาทั้งหมด
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [records, setRecords] = useState<LeaveRecord[]>([]);
+  // ตัวนับเวอร์ชันวันหยุดพิเศษจากภายนอก (กระตุ้นให้ปฏิทินอัปเดตทันทีเมื่อซิงก์วันหยุดจาก Google Calendar เสร็จ)
+  const [holidaysVersion, setHolidaysVersion] = useState<number>(0);
 
   // คำนวณรายการปีงบประมาณที่มีข้อมูลจริงในระบบแบบไดนามิก (สำหรับสลับปีงบประมาณ)
   const availableFiscalYears = useMemo(() => {
@@ -137,6 +140,12 @@ export const App: React.FC = () => {
       if (args.records && Array.isArray(args.records)) {
         setRecords(args.records);
         saveLeaveRecords(args.records, false);
+      }
+      if (args.externalHolidays && Array.isArray(args.externalHolidays)) {
+        const count = setExternalHolidays(args.externalHolidays);
+        if (count > 0) {
+          setHolidaysVersion((v) => v + 1);
+        }
       }
     });
 
@@ -374,6 +383,7 @@ export const App: React.FC = () => {
             selectedFiscalYear={selectedFiscalYear}
             availableFiscalYears={availableFiscalYears}
             onSelectFiscalYear={handleSelectFiscalYear}
+            holidaysVersion={holidaysVersion}
           />
         )}
 

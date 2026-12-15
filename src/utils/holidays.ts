@@ -13,6 +13,14 @@ export interface PublicHoliday {
 export interface HolidayInfo {
   date: string; // YYYY-MM-DD
   name: string;
+  isSpecial?: boolean;
+  source?: 'official' | 'google';
+}
+
+export interface ExternalHolidayInput {
+  date: string;
+  name: string;
+  isSpecial?: boolean;
 }
 
 // ==========================================
@@ -41,6 +49,13 @@ export const HOLIDAYS_2569: PublicHoliday[] = [
   { date: '2026-12-05', name: 'วันคล้ายวันพระบรมราชสมภพ ร.9 / วันชาติ / วันพ่อแห่งชาติ', yearBE: 2569, description: 'ตรงกับวันเสาร์' },
   { date: '2026-12-07', name: 'วันหยุดชดเชยวันพ่อแห่งชาติ', yearBE: 2569 },
   { date: '2026-12-10', name: 'วันรัฐธรรมนูญ', yearBE: 2569 },
+  {
+    date: '2026-12-16',
+    name: 'วันหยุดราชการกรณีพิเศษ (พระราชพิธีถวายพระเพลิงพระบรมศพ สมเด็จพระบรมราชชนนีพันปีหลวง)',
+    yearBE: 2569,
+    description: 'ตามมติคณะรัฐมนตรี',
+    isSpecial: true,
+  },
   { date: '2026-12-31', name: 'วันสิ้นปี', yearBE: 2569 },
 ];
 
@@ -182,6 +197,85 @@ export const THAI_HOLIDAYS_BY_DATE: Record<string, string> = ALL_OFFICIAL_HOLIDA
   {} as Record<string, string>
 );
 
+const THAI_HOLIDAY_DETAILS_BY_DATE: Record<string, PublicHoliday> = ALL_OFFICIAL_HOLIDAYS.reduce(
+  (acc, h) => {
+    acc[h.date] = h;
+    return acc;
+  },
+  {} as Record<string, PublicHoliday>
+);
+
+// แคชวันหยุดที่ดึงอัตโนมัติจาก Google Calendar (วันหยุดพิเศษตามมติ ครม. ที่ประกาศเพิ่มในอนาคต)
+const EXTERNAL_HOLIDAYS_STORAGE_KEY = 'leave_system_external_holidays_v1';
+let externalHolidaysByDate: Record<string, HolidayInfo> = {};
+
+// โหลดแคชวันหยุดภายนอกจาก localStorage ตอนเริ่มต้น (หากเคยซิงก์ไว้แล้ว)
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    const raw = window.localStorage.getItem(EXTERNAL_HOLIDAYS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item.date === 'string' && typeof item.name === 'string') {
+            externalHolidaysByDate[item.date] = {
+              date: item.date,
+              name: item.name,
+              isSpecial: Boolean(item.isSpecial),
+              source: 'google',
+            };
+          }
+        }
+      }
+    }
+  }
+} catch {
+  // ละเว้นกรณีเบราว์เซอร์จำกัดสิทธิ์ localStorage
+}
+
+/**
+ * อัปเดตรายการวันหยุดจากแหล่งภายนอก (เช่น Google Calendar วันหยุดราชการไทย)
+ * โดยรายการที่ยังไม่มีในฐานข้อมูลหลักจะถูกนำมาเพิ่มเป็นวันหยุดพิเศษ/เพิ่มเติมให้อัตโนมัติ
+ */
+export function setExternalHolidays(list: ExternalHolidayInput[]): number {
+  if (!Array.isArray(list)) return 0;
+  const nextMap: Record<string, HolidayInfo> = {};
+  const validItems: ExternalHolidayInput[] = [];
+
+  for (const item of list) {
+    if (!item || typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) continue;
+    const cleanName = String(item.name || '').trim();
+    if (!cleanName) continue;
+
+    // หากเป็นวันที่ไม่ได้อยู่ในวันหยุดประจำปีคงที่ และไม่ได้อยู่ในฐานข้อมูลหลัก ให้ถือเป็นวันหยุดเพิ่มเติม/กรณีพิเศษ
+    const mmdd = item.date.slice(5);
+    const isSpecial =
+      typeof item.isSpecial === 'boolean'
+        ? item.isSpecial
+        : !THAI_HOLIDAY_DETAILS_BY_DATE[item.date] && !RECURRING_FIXED_HOLIDAYS[mmdd];
+
+    nextMap[item.date] = {
+      date: item.date,
+      name: cleanName,
+      isSpecial,
+      source: 'google',
+    };
+    validItems.push({ date: item.date, name: cleanName, isSpecial });
+  }
+
+  externalHolidaysByDate = nextMap;
+
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(EXTERNAL_HOLIDAYS_STORAGE_KEY, JSON.stringify(validItems));
+    }
+  } catch {
+    // ละเว้นกรณี localStorage เต็มหรือไม่พร้อมใช้งาน
+  }
+
+  return validItems.length;
+}
+
 // วันหยุดประจำปีที่ตรงกับวันที่เดิมเสมอ (Recurring fixed annual holidays fallback)
 export const RECURRING_FIXED_HOLIDAYS: Record<string, string> = {
   '01-01': 'วันขึ้นปีใหม่',
@@ -203,15 +297,26 @@ export const RECURRING_FIXED_HOLIDAYS: Record<string, string> = {
 
 /**
  * ดึงข้อมูลวันหยุดสำหรับวันที่ระบุ (YYYY-MM-DD)
+ * ลำดับความสำคัญ: ฐานข้อมูลวันหยุดทางการในระบบ -> วันหยุดพิเศษ/นักขัตฤกษ์ที่ดึงจาก Google Calendar -> วันหยุดประจำปีคงที่
  */
 export function getHolidayInfo(dateStr: string): HolidayInfo | null {
   if (!dateStr) return null;
-  if (THAI_HOLIDAYS_BY_DATE[dateStr]) {
-    return { date: dateStr, name: THAI_HOLIDAYS_BY_DATE[dateStr] };
+  const official = THAI_HOLIDAY_DETAILS_BY_DATE[dateStr];
+  if (official) {
+    return {
+      date: dateStr,
+      name: official.name,
+      isSpecial: Boolean(official.isSpecial),
+      source: 'official',
+    };
+  }
+  const external = externalHolidaysByDate[dateStr];
+  if (external) {
+    return external;
   }
   const mmdd = dateStr.slice(5);
   if (RECURRING_FIXED_HOLIDAYS[mmdd]) {
-    return { date: dateStr, name: RECURRING_FIXED_HOLIDAYS[mmdd] };
+    return { date: dateStr, name: RECURRING_FIXED_HOLIDAYS[mmdd], isSpecial: false, source: 'official' };
   }
   return null;
 }

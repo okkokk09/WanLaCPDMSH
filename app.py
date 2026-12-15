@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import base64
 import requests
@@ -136,6 +137,57 @@ def commit_to_github(records):
     except Exception as e:
         return False, f"เกิดข้อผิดพลาดในการส่งข้อมูลไป GitHub: {e}"
 
+
+GOOGLE_TH_HOLIDAY_ICS_URL = (
+    "https://calendar.google.com/calendar/ical/"
+    "th.th%23holiday%40group.v.calendar.google.com/public/basic.ics"
+)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def fetch_google_thai_holidays():
+    """
+    ดึงข้อมูลวันหยุดนักขัตฤกษ์และวันหยุดราชการกรณีพิเศษของประเทศไทย
+    จากปฏิทินวันหยุดสาธารณะของ Google Calendar (แคชไว้ 24 ชั่วโมง)
+    โดยกรองเฉพาะรายการที่เป็น 'วันหยุดนักขัตฤกษ์' / 'Public holiday' เท่านั้น
+    """
+    try:
+        res = requests.get(GOOGLE_TH_HOLIDAY_ICS_URL, timeout=8)
+        if res.status_code != 200 or not res.text:
+            return []
+
+        # RFC 5545 line unfolding: ต่อบรรทัดที่ถูกตัดขึ้นบรรทัดใหม่ด้วยช่องว่างหรือแท็บ
+        unfolded = re.sub(r"\r?\n[ \t]", "", res.text)
+        events = re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", unfolded, re.S)
+
+        holidays_by_date = {}
+        for block in events:
+            dt_match = re.search(r"DTSTART[^:]*:(\d{4})(\d{2})(\d{2})", block)
+            sum_match = re.search(r"SUMMARY:([^\r\n]+)", block)
+            desc_match = re.search(r"DESCRIPTION:([^\r\n]+)", block)
+            if not dt_match or not sum_match:
+                continue
+
+            desc_text = desc_match.group(1) if desc_match else ""
+            # กรองเฉพาะวันหยุดราชการ/นักขัตฤกษ์ ไม่รวมวันสำคัญทั่วไป (เช่น วาเลนไทน์ ตรุษจีน คริสต์มาส)
+            if ("วันหยุดนักขัตฤกษ์" not in desc_text) and ("Public holiday" not in desc_text):
+                continue
+
+            year, month, day = dt_match.group(1), dt_match.group(2), dt_match.group(3)
+            date_str = f"{year}-{month}-{day}"
+            name = sum_match.group(1).replace("\u200b", "").replace("\\,", ",").strip()
+            if not name:
+                continue
+
+            holidays_by_date[date_str] = {
+                "date": date_str,
+                "name": name,
+            }
+
+        return [holidays_by_date[k] for k in sorted(holidays_by_date.keys())]
+    except Exception:
+        return []
+
 # ==============================================================================
 # 4. จัดการสถานะเซสชัน (State Management)
 # ==============================================================================
@@ -147,6 +199,7 @@ if "last_processed_ts" not in st.session_state:
 
 github_token = get_github_token()
 has_github_token = bool(github_token)
+external_holidays = fetch_google_thai_holidays()
 
 # ==============================================================================
 # 5. แถบด้านข้าง (Sidebar) แสดงสถานะการเชื่อมต่อ และวิธีตั้งค่า Token
@@ -168,6 +221,7 @@ with st.sidebar:
         ```
         4. กด **Save** ระบบจะซิงก์ขึ้น GitHub อัตโนมัติถาวรทันที!
         """)
+    st.caption(f"📅 ซิงก์วันหยุดไทยจาก Google Calendar: {len(external_holidays)} รายการ")
 
 # ==============================================================================
 # 6. แสดงผล React Component ผ่าน Iframe และรับ Event จาก React
@@ -178,9 +232,10 @@ dist_index = os.path.join(dist_dir, "index.html")
 if os.path.exists(dist_index):
     # ประกาศ Custom Component จากโฟลเดอร์ dist ที่ Build แล้ว
     leave_app_component = components.declare_component("leave_system", path=dist_dir)
-    # ส่งข้อมูล records และ hasGithubToken เข้าไปใน React App
+    # ส่งข้อมูล records, externalHolidays และ hasGithubToken เข้าไปใน React App
     component_value = leave_app_component(
         records=st.session_state["records"],
+        externalHolidays=external_holidays,
         hasGithubToken=has_github_token,
         key="leave_system_app"
     )
