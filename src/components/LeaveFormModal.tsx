@@ -2,8 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Calendar, AlertTriangle, CheckCircle2, Clock, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { Staff, LeaveRecord, LeaveTypeId, LeavePeriod } from '../types';
-import { LEAVE_TYPES } from '../utils/constants';
-import { toDateString, formatThaiDateShort, getLeaveDaysBreakdown, getFiscalYear } from '../utils/dateUtils';
+import { LEAVE_TYPES, LEAVE_TYPE_MAP } from '../utils/constants';
+import {
+  toDateString,
+  formatThaiDateShort,
+  getLeaveDaysBreakdown,
+  getFiscalYear,
+  findOverlappingLeaveConflicts,
+} from '../utils/dateUtils';
 import { calculateStaffSummaries } from '../utils/storage';
 
 /**
@@ -117,6 +123,29 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
   // ตรวจสอบว่าจำนวนวันลาที่ขอเกินโควตาสิทธิ์คงเหลือหรือไม่
   const isOverQuota = calculatedDays > remainingDays;
 
+  // ตรวจสอบการลาซ้ำซ้อน / ทับซ้อนกับรายการลาเดิมของบุคลากรคนเดียวกัน (ไม่รวมรายการที่ถูกยกเลิก/ไม่อนุมัติ)
+  const overlappingConflicts = useMemo(() => {
+    return findOverlappingLeaveConflicts(
+      {
+        staffId,
+        startDate,
+        endDate,
+        period,
+        skipWeekends,
+      },
+      existingRecords,
+      initialRecord?.id
+    );
+  }, [staffId, startDate, endDate, period, skipWeekends, existingRecords, initialRecord]);
+
+  const hasOverlapConflict = overlappingConflicts.length > 0;
+
+  const formatPeriodLabel = (p?: LeavePeriod) => {
+    if (p === 'morning') return 'ครึ่งวันเช้า';
+    if (p === 'afternoon') return 'ครึ่งวันบ่าย';
+    return 'เต็มวัน';
+  };
+
   // เมื่อเปลี่ยนวันที่เริ่มลา หากวันที่สิ้นสุดน้อยกว่า ให้ปรับวันที่สิ้นสุดตามอัตโนมัติ
   const handleStartDateChange = (val: string) => {
     setStartDate(val);
@@ -136,6 +165,9 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       alert(
         `ไม่สามารถบันทึกวันลาข้ามปีงบประมาณได้ (เริ่มในปีงบฯ ${startFiscalYear} และสิ้นสุดในปีงบฯ ${endFiscalYear})\nกรุณาแยกบันทึกใบลาออกเป็นแต่ละปีงบประมาณ (ตัดรอบที่วันที่ 30 กันยายน และ 1 ตุลาคม)`
       );
+      return;
+    }
+    if (hasOverlapConflict) {
       return;
     }
     if (calculatedDays <= 0) {
@@ -318,6 +350,55 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
             </div>
           </div>
 
+          {/* Overlapping / Duplicate Leave Conflict Red Alert Banner */}
+          {hasOverlapConflict && (
+            <div
+              role="alert"
+              className="p-3.5 bg-red-50 dark:bg-red-950/60 border-2 border-red-300 dark:border-red-700 rounded-xl flex items-start gap-2.5 text-xs text-red-900 dark:text-red-100 shadow-xs animate-in fade-in"
+            >
+              <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="font-bold text-red-700 dark:text-red-300 text-sm">
+                  พบวันลาซ้ำซ้อน / ทับซ้อนกับรายการเดิม (ไม่สามารถบันทึกได้)
+                </div>
+                <p className="text-red-800 dark:text-red-200">
+                  บุคลากรที่เลือกมีประวัติการลาในช่วงวันที่ดังกล่าวอยู่แล้ว กรุณาตรวจสอบและแก้ไขช่วงวันที่ก่อนบันทึก:
+                </p>
+                <ul className="space-y-1 pt-0.5">
+                  {overlappingConflicts.map(({ record, conflictDates }) => {
+                    const typeInfo = LEAVE_TYPE_MAP.get(record.leaveTypeId);
+                    const dateDisplay =
+                      conflictDates.length === 1
+                        ? formatThaiDateShort(conflictDates[0])
+                        : `${formatThaiDateShort(conflictDates[0])} – ${formatThaiDateShort(conflictDates[conflictDates.length - 1])} (${conflictDates.length} วัน)`;
+                    return (
+                      <li
+                        key={record.id}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-100/80 dark:bg-red-900/50 border border-red-200 dark:border-red-800 flex flex-wrap items-center justify-between gap-1.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-red-900 dark:text-red-100">
+                            วันที่ซ้ำซ้อน: {dateDisplay}
+                          </span>
+                          <span className="text-red-700 dark:text-red-300">•</span>
+                          <span className="font-semibold text-red-800 dark:text-red-200">
+                            ประเภท: {typeInfo?.name || record.leaveTypeId}
+                          </span>
+                          <span className="text-[11px] text-red-700 dark:text-red-300">
+                            ({formatPeriodLabel(record.period)})
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/80 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
+                          {record.status === 'pending' ? 'รอตรวจสอบ' : 'อนุมัติแล้ว'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          )}
+
           {/* Cross Fiscal Year Warning */}
           {isCrossFiscalYear && (
             <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
@@ -456,7 +537,12 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm hover:shadow transition-all cursor-pointer"
+              disabled={hasOverlapConflict || isCrossFiscalYear}
+              className={`px-6 py-2 text-white text-sm font-semibold rounded-xl shadow-sm transition-all ${
+                hasOverlapConflict || isCrossFiscalYear
+                  ? 'bg-slate-400 dark:bg-slate-700 cursor-not-allowed opacity-70'
+                  : 'bg-indigo-600 hover:bg-indigo-700 hover:shadow cursor-pointer'
+              }`}
             >
               บันทึกข้อมูล
             </button>

@@ -3,6 +3,7 @@
 // สำนักงานสหกรณ์จังหวัดแม่ฮ่องสอน
 // ========================================================
 
+import type { LeavePeriod, LeaveRecord } from '../types';
 import { getHolidayInfo, isThaiPublicHoliday, type HolidayInfo } from './holidays';
 
 /**
@@ -242,6 +243,96 @@ export function isDateInLeaveRange(
     return false;
   }
   return true;
+}
+
+/**
+ * ข้อมูลรายการลาที่ทับซ้อนกันของบุคลากรคนเดียวกัน
+ */
+export interface OverlappingLeaveConflict {
+  record: LeaveRecord;
+  conflictDates: string[]; // รายการวันที่ที่ทับซ้อนกันจริง (YYYY-MM-DD)
+}
+
+/**
+ * ตรวจสอบว่าช่วงเวลาการลา 2 รายการในวันเดียวกันทับซ้อนกันหรือไม่
+ * - ยกเว้นเฉพาะกรณีครึ่งวันเช้า ('morning') คู่กับครึ่งวันบ่าย ('afternoon')
+ * - กรณีอื่นทั้งหมด (เต็มวัน + อะไรก็ได้, เช้า + เช้า, บ่าย + บ่าย) ถือว่าทับซ้อนกัน
+ */
+export function areLeavePeriodsOverlapping(a: LeavePeriod, b: LeavePeriod): boolean {
+  if ((a === 'morning' && b === 'afternoon') || (a === 'afternoon' && b === 'morning')) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * ค้นหารายการลาเดิมของบุคลากรคนเดียวกันที่ทับซ้อนกับช่วงวันที่กำลังจะบันทึก
+ * - ข้ามรายการที่มีสถานะยกเลิก/ไม่อนุมัติ ('rejected' หรือ 'cancelled')
+ * - ข้ามรายการเดิมของตัวเองเมื่ออยู่ในโหมดแก้ไข (excludeRecordId)
+ * - อนุญาตกรณีครึ่งวันเช้า + ครึ่งวันบ่ายในวันเดียวกัน
+ */
+export function findOverlappingLeaveConflicts(
+  candidate: {
+    staffId: string;
+    startDate: string;
+    endDate: string;
+    period: LeavePeriod;
+    skipWeekends: boolean;
+  },
+  existingRecords: LeaveRecord[],
+  excludeRecordId?: string
+): OverlappingLeaveConflict[] {
+  if (
+    !candidate.staffId ||
+    !candidate.startDate ||
+    !candidate.endDate ||
+    candidate.startDate > candidate.endDate
+  ) {
+    return [];
+  }
+
+  const conflicts: OverlappingLeaveConflict[] = [];
+
+  for (const rec of existingRecords) {
+    if (excludeRecordId && rec.id === excludeRecordId) continue;
+    if (rec.staffId !== candidate.staffId) continue;
+
+    const statusLower = String(rec.status || '').toLowerCase();
+    if (statusLower === 'rejected' || statusLower === 'cancelled' || statusLower === 'canceled') {
+      continue;
+    }
+
+    // ตรวจสอบเบื้องต้นว่าช่วงวันที่ทับซ้อนกันหรือไม่
+    if (candidate.startDate > rec.endDate || candidate.endDate < rec.startDate) {
+      continue;
+    }
+
+    // หากเป็นครึ่งวันเช้าคู่กับครึ่งวันบ่าย ไม่ถือว่าทับซ้อนกัน
+    if (!areLeavePeriodsOverlapping(candidate.period, rec.period || 'full')) {
+      continue;
+    }
+
+    // ตรวจสอบรายวันในช่วงที่ทับซ้อน เพื่อหาวันที่ชนกันจริง (คำนึงถึงตัวเลือกข้ามวันหยุด)
+    const overlapStart = candidate.startDate > rec.startDate ? candidate.startDate : rec.startDate;
+    const overlapEnd = candidate.endDate < rec.endDate ? candidate.endDate : rec.endDate;
+    const conflictDates: string[] = [];
+
+    const cur = new Date(overlapStart + 'T00:00:00');
+    const end = new Date(overlapEnd + 'T00:00:00');
+    while (cur <= end) {
+      const dStr = toDateString(cur);
+      if (isDateInLeaveRange(dStr, candidate) && isDateInLeaveRange(dStr, rec)) {
+        conflictDates.push(dStr);
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+
+    if (conflictDates.length > 0) {
+      conflicts.push({ record: rec, conflictDates });
+    }
+  }
+
+  return conflicts;
 }
 
 /**
