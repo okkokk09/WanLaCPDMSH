@@ -23,7 +23,7 @@ import {
   setMyStaffId,
   syncRecordsFromGitHub,
 } from './utils/storage';
-import { initStreamlitBridge, setStreamlitFrameHeight } from './utils/streamlitBridge';
+import { initStreamlitBridge, isRunningInStreamlit, setStreamlitFrameHeight } from './utils/streamlitBridge';
 import { getCurrentFiscalYear, getAvailableFiscalYears } from './utils/dateUtils';
 import { setExternalHolidays } from './utils/holidays';
 
@@ -149,12 +149,15 @@ export const App: React.FC = () => {
       }
     });
 
-    // ดึงข้อมูลประวัติการลาล่าสุดจาก GitHub Repository ในพื้นหลัง
-    syncRecordsFromGitHub().then((synced) => {
-      if (synced && synced.length > 0) {
-        setRecords(synced);
-      }
-    });
+    // กรณีรันนอก Streamlit (โหมดไฟล์เดี่ยว/Standalone) เท่านั้นจึงค่อยดึง records.json จาก GitHub Raw
+    // (เมื่อรันบน Streamlit Cloud ให้ยึดข้อมูลสดจากเซิร์ฟเวอร์ Streamlit เป็นหลัก เพื่อไม่ให้แคชของ GitHub Raw เขียนทับข้อมูลที่เพิ่งบันทึก)
+    if (!isRunningInStreamlit()) {
+      syncRecordsFromGitHub().then((synced) => {
+        if (synced && synced.length > 0) {
+          setRecords(synced);
+        }
+      });
+    }
 
     return () => {
       cleanupStreamlit();
