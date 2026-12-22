@@ -6,9 +6,6 @@ import {
   Printer,
   Pencil,
   FolderOpen,
-  ShieldAlert,
-  ShieldCheck,
-  PieChart,
   X,
 } from 'lucide-react';
 import type { Staff, LeaveRecord } from '../types';
@@ -109,21 +106,6 @@ export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
     });
   }, [summaries, searchQuery, selectedDept]);
 
-  // คำนวณยอดรวมสถิติทั้งองค์กรในปีงบประมาณที่เลือก
-  const totals = useMemo(() => {
-    let totalQuota = 0;
-    let totalUsed = 0;
-    let totalRemaining = 0;
-
-    summaries.forEach((s) => {
-      totalQuota += s.totalQuota;
-      totalUsed += s.totalUsed;
-      totalRemaining += s.totalRemaining;
-    });
-
-    return { totalQuota, totalUsed, totalRemaining };
-  }, [summaries]);
-
   // รายการลาของบุคลากรที่คลิกเลือก (เฉพาะในปีงบประมาณที่เลือก)
   const viewingStaffRecords = useMemo(() => {
     if (!viewingStaff) return [];
@@ -175,57 +157,6 @@ export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
             <FileText className="w-4 h-4" />
             <span>ส่งออก CSV</span>
           </button>
-        </div>
-      </div>
-
-      {/* Top 3 Metrics Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 no-print">
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-              โควตารวมทั้งหมด (ปีงบฯ {selectedFiscalYear})
-            </span>
-            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-400">
-              <PieChart className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 dark:text-white">{totals.totalQuota}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">วัน</span>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">จากบุคลากร {staffList.length} คน</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-              ใช้วันลาแล้วรวม (ปีงบฯ {selectedFiscalYear})
-            </span>
-            <div className="p-2 bg-amber-50 dark:bg-amber-950/60 rounded-xl text-amber-600 dark:text-amber-400">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-600 dark:text-amber-400">{totals.totalUsed}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">วัน</span>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">เฉพาะในปีงบประมาณ {selectedFiscalYear}</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-              วันลาคงเหลือรวม (ปีงบฯ {selectedFiscalYear})
-            </span>
-            <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{totals.totalRemaining}</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">วัน</span>
-          </div>
-          <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">สามารถใช้ลาได้ตามสิทธิ์</p>
         </div>
       </div>
 
