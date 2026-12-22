@@ -1,7 +1,7 @@
 import type { Staff, LeaveRecord, StaffLeaveSummary, UserRole } from '../types';
 import { LEAVE_TYPES } from './constants';
 import * as XLSX from 'xlsx';
-import { toDateString, getFiscalYear, getCurrentFiscalYear } from './dateUtils';
+import { toDateString, getFiscalYear, getCurrentFiscalYear, formatBinderMonthLabel } from './dateUtils';
 import { sendRecordsToStreamlit } from './streamlitBridge';
 
 /**
@@ -881,6 +881,8 @@ export function exportRecordsToExcel(records: LeaveRecord[], staffList: Staff[])
   const staffMap = new Map(staffList.map((s) => [s.id, s]));
 
   const headers = [
+    'เลขที่รับ (Ref ID)',
+    'เดือน/ปี (ตัวคั่นแฟ้ม)',
     'ชื่อ - นามสกุล',
     'กลุ่มงาน',
     'ตำแหน่ง',
@@ -904,6 +906,8 @@ export function exportRecordsToExcel(records: LeaveRecord[], staffList: Staff[])
     const leaveType = LEAVE_TYPES.find((t) => t.id === r.leaveTypeId);
 
     return [
+      r.refId || '-',
+      formatBinderMonthLabel(r.startDate),
       staff?.name || 'ไม่ทราบชื่อ',
       staff?.department || '-',
       staff?.position || '-',
@@ -922,6 +926,66 @@ export function exportRecordsToExcel(records: LeaveRecord[], staffList: Staff[])
   XLSX.utils.book_append_sheet(wb, ws, 'ประวัติการลา');
 
   XLSX.writeFile(wb, `ประวัติการลา_${toDateString(new Date())}.xlsx`);
+}
+
+/**
+ * ส่งออกประวัติการลาทั้งหมดเป็นไฟล์ CSV (เข้ารหัส UTF-8 พร้อม BOM / utf-8-sig)
+ * รวมคอลัมน์ เลขที่รับ (Ref ID) และ เดือน/ปี (ตัวคั่นแฟ้ม)
+ */
+export function exportRecordsToCsv(records: LeaveRecord[], staffList: Staff[]): void {
+  const staffMap = new Map(staffList.map((s) => [s.id, s]));
+
+  const headers = [
+    'เลขที่รับ (Ref ID)',
+    'เดือน/ปี (ตัวคั่นแฟ้ม)',
+    'ชื่อ - นามสกุล',
+    'กลุ่มงาน',
+    'ตำแหน่ง',
+    'ประเภทการลา',
+    'วันที่เริ่มลา',
+    'วันที่สิ้นสุด',
+    'จำนวนวันลา',
+    'เหตุผลการลา',
+    'สถานะ',
+    'วันที่บันทึก',
+  ];
+
+  const statusLabel = {
+    approved: 'อนุมัติ',
+    pending: 'รอตรวจสอบ',
+    rejected: 'ยกเลิก',
+  };
+
+  const esc = (val: string | number) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+  const rows = records.map((r) => {
+    const staff = staffMap.get(r.staffId);
+    const leaveType = LEAVE_TYPES.find((t) => t.id === r.leaveTypeId);
+
+    return [
+      esc(r.refId || '-'),
+      esc(formatBinderMonthLabel(r.startDate)),
+      esc(staff?.name || 'ไม่ทราบชื่อ'),
+      esc(staff?.department || '-'),
+      esc(staff?.position || '-'),
+      esc(leaveType?.name || r.leaveTypeId),
+      esc(r.startDate),
+      esc(r.endDate),
+      r.daysCount,
+      esc(r.reason || '-'),
+      esc(statusLabel[r.status] || r.status),
+      esc(r.createdAt.split('T')[0]),
+    ].join(',');
+  });
+
+  const csvContent = '\uFEFF' + [headers.map((h) => esc(h)).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ประวัติการลา_${toDateString(new Date())}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 // -------------------------------------------------------------

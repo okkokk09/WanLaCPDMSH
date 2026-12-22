@@ -3,22 +3,27 @@ import {
   Search,
   PlusCircle,
   FileSpreadsheet,
+  FileText,
   Trash2,
+  Pencil,
+  ArrowUpDown,
   Calendar,
   CheckCircle,
   Clock,
   Printer,
+  FolderOpen,
 } from 'lucide-react';
 import type { Staff, LeaveRecord } from '../types';
 import { LEAVE_TYPES, LEAVE_TYPE_MAP, WORK_GROUPS } from '../utils/constants';
 import {
   formatThaiDateShort,
+  formatBinderMonthLabel,
   getFiscalYear,
   getCurrentFiscalYear,
   getAvailableFiscalYears,
   formatFiscalYearLabel,
 } from '../utils/dateUtils';
-import { exportRecordsToExcel } from '../utils/storage';
+import { exportRecordsToExcel, exportRecordsToCsv } from '../utils/storage';
 
 /**
  * โครงสร้าง Props ของหน้าจอประวัติการลา (LeaveRecordView)
@@ -27,6 +32,7 @@ interface LeaveRecordViewProps {
   staffList: Staff[];                                         // รายชื่อบุคลากรทั้งหมด
   records: LeaveRecord[];                                     // รายการประวัติการลาทั้งหมด
   onOpenNewLeave: () => void;                                 // ฟังก์ชันเปิด Modal บันทึกการลาใหม่
+  onEditRecord?: (record: LeaveRecord) => void;               // ฟังก์ชันแก้ไขรายการลา (เช่น กรอก Ref ID ย้อนหลัง)
   onDeleteRecord: (recordId: string) => void;                 // ฟังก์ชันลบรายการลา
   onOpenPrintLeave?: (record: LeaveRecord) => void;           // ฟังก์ชันเปิดพิมพ์ใบลามาตรฐาน
   selectedFiscalYear?: number | 'all';                       // ปีงบประมาณที่เลือกจาก Navbar หรือ State ส่วนกลาง
@@ -42,6 +48,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
   staffList,
   records,
   onOpenNewLeave,
+  onEditRecord,
   onDeleteRecord,
   onOpenPrintLeave,
   selectedFiscalYear: selectedFiscalYearProp,
@@ -54,6 +61,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('all');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc'); // desc = ล่าสุดอยู่บน, asc = เก่าไปใหม่ (เรียงตามแฟ้ม ต.ค.-ก.ย.)
   const [localFiscalYear, setLocalFiscalYear] = useState<number>(currentFY);
 
   // ปีงบประมาณที่ใช้งานจริง (แยกขาดแต่ละปีงบประมาณ ไม่ปนกัน)
@@ -90,7 +98,10 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
       .filter((r) => {
         const staff = staffMap.get(r.staffId);
         const staffName = staff?.name?.toLowerCase() || '';
+        const staffPos = staff?.position?.toLowerCase() || '';
         const reason = r.reason?.toLowerCase() || '';
+        const refId = (r.refId || '').toLowerCase();
+        const binderMonth = formatBinderMonthLabel(r.startDate).toLowerCase();
         const query = searchQuery.toLowerCase().trim();
 
         // 1. กรองแยกตามปีงบประมาณอย่างเด็ดขาด (คำนวณจากวันที่เริ่มลา startDate)
@@ -98,8 +109,15 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
           return false;
         }
 
-        // 2. กรองตามคำค้นหา (ชื่อบุคลากร หรือเหตุผลการลา)
-        if (query && !staffName.includes(query) && !reason.includes(query)) {
+        // 2. กรองตามคำค้นหา (ชื่อบุคลากร, เลขที่รับ Ref ID, เดือน/ปีตัวคั่นแฟ้ม, ตำแหน่ง หรือเหตุผลการลา)
+        if (
+          query &&
+          !staffName.includes(query) &&
+          !refId.includes(query) &&
+          !binderMonth.includes(query) &&
+          !staffPos.includes(query) &&
+          !reason.includes(query)
+        ) {
           return false;
         }
 
@@ -120,9 +138,12 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
         return true;
       })
-      // จัดเรียงตามวันที่เริ่มลาจากใหม่ไปเก่า (ล่าสุดขึ้นก่อน)
-      .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
-  }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, activeFiscalYear]);
+      // จัดเรียงตามวันที่เริ่มลา (ล่าสุดอยู่บน หรือ เก่าไปใหม่ตามลำดับแฟ้ม ต.ค.–ก.ย.)
+      .sort((a, b) => {
+        const diff = new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+        return sortOrder === 'desc' ? -diff : diff;
+      });
+  }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, activeFiscalYear, sortOrder]);
 
   // คำนวณผลรวมจำนวนวันลาของรายการที่กรองได้
   const totalFilteredDays = useMemo(() => {
@@ -176,10 +197,18 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
           <button
             onClick={() => exportRecordsToExcel(filteredRecords, staffList)}
             className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition-all cursor-pointer shadow-2xs"
-            title="ส่งออกรายการตามที่กรองไว้เป็นไฟล์ Excel"
+            title="ส่งออกรายการตามที่กรองไว้เป็นไฟล์ Excel (รวมเลขที่รับ Ref ID)"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>ส่งออก Excel (ปีงบฯ {activeFiscalYear})</span>
+            <span>ส่งออก Excel</span>
+          </button>
+          <button
+            onClick={() => exportRecordsToCsv(filteredRecords, staffList)}
+            className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition-all cursor-pointer shadow-2xs"
+            title="ส่งออกรายการตามที่กรองไว้เป็นไฟล์ CSV (UTF-8 BOM รวมเลขที่รับ Ref ID)"
+          >
+            <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span>ส่งออก CSV</span>
           </button>
           <button
             onClick={onOpenNewLeave}
@@ -219,7 +248,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาชื่อ, รหัส, เหตุผล..."
+              placeholder="ค้นหาชื่อ, เลขที่รับ (เช่น 70-001), เหตุผล..."
               className="w-full pl-9 pr-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
             />
           </div>
@@ -273,26 +302,37 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
           </div>
         </div>
 
-        {/* Count summary bar */}
-        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+        {/* Count summary bar & Sort toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
           <div>
             พบข้อมูลการลาในปีงบประมาณ <b>{activeFiscalYear}</b> ทั้งหมด{' '}
             <b className="text-slate-800 dark:text-slate-200">{filteredRecords.length}</b> รายการ (รวม{' '}
             <b className="text-indigo-600 dark:text-indigo-400">{totalFilteredDays}</b> วัน)
           </div>
-          {hasSubFilters && (
+          <div className="flex items-center gap-3">
             <button
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedType('all');
-                setSelectedDept('all');
-                setSelectedStaffId('all');
-              }}
-              className="text-xs text-rose-500 hover:text-rose-700 font-medium cursor-pointer"
+              type="button"
+              onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] transition-colors cursor-pointer"
+              title="สลับการเรียงลำดับวันที่"
             >
-              ล้างตัวกรองการค้นหา
+              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-500" />
+              <span>{sortOrder === 'desc' ? 'เรียง: ล่าสุดอยู่บน' : 'เรียง: เก่าไปใหม่ (ตามแฟ้ม ต.ค.–ก.ย.)'}</span>
             </button>
-          )}
+            {hasSubFilters && (
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedType('all');
+                  setSelectedDept('all');
+                  setSelectedStaffId('all');
+                }}
+                className="text-xs text-rose-500 hover:text-rose-700 font-medium cursor-pointer"
+              >
+                ล้างตัวกรองการค้นหา
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -315,6 +355,8 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider">
+                  <th className="py-3 px-4 whitespace-nowrap">เลขที่รับ (อ้างอิงแฟ้ม)</th>
+                  <th className="py-3 px-3 whitespace-nowrap text-center">เดือน/ปี (ตัวคั่นแฟ้ม)</th>
                   <th className="py-3 px-4">บุคลากร</th>
                   <th className="py-3 px-4">ประเภทการลา</th>
                   <th className="py-3 px-4">ช่วงวันที่ลา</th>
@@ -331,6 +373,25 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                      {/* Ref ID */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {r.refId ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono font-bold text-xs">
+                            {r.refId}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500 font-medium">-</span>
+                        )}
+                      </td>
+
+                      {/* Binder Month Divider */}
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-[11px] font-semibold">
+                          <FolderOpen className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                          <span>{formatBinderMonthLabel(r.startDate)}</span>
+                        </span>
+                      </td>
+
                       {/* Staff */}
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-900 dark:text-white">{staff?.name || '-'}</div>
@@ -402,6 +463,15 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          {onEditRecord && (
+                            <button
+                              onClick={() => onEditRecord(r)}
+                              className="p-1.5 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition-colors cursor-pointer"
+                              title="แก้ไขรายการ / กรอกเลขที่รับ (Ref ID)"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          )}
                           {onOpenPrintLeave && (
                             <button
                               onClick={() => onOpenPrintLeave(r)}

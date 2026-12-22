@@ -219,6 +219,14 @@ export const App: React.FC = () => {
     setIsLeaveModalOpen(true);
   };
 
+  // เปิดฟอร์มแก้ไขรายการลาเดิม (เช่น กรอกหรือแก้ไขเลขที่รับ/รหัสอ้างอิงแฟ้ม Ref ID ย้อนหลัง)
+  const handleEditLeaveRecord = (record: LeaveRecord) => {
+    if (userRole !== 'admin') return;
+    setEditingRecord(record);
+    setDefaultLeaveDate(undefined);
+    setIsLeaveModalOpen(true);
+  };
+
   // บันทึกรายการลา (เพิ่มใหม่หรือแก้ไขรายการเดิม)
   const handleSaveLeaveRecord = (data: Omit<LeaveRecord, 'id' | 'createdAt'>) => {
     if (userRole !== 'admin') return;
@@ -335,6 +343,7 @@ export const App: React.FC = () => {
             staffList={staffList}
             records={records}
             onOpenNewLeave={handleOpenNewLeave}
+            onEditRecord={handleEditLeaveRecord}
             onDeleteRecord={handleDeleteLeaveRecord}
             onOpenPrintLeave={setPrintingRecord}
             selectedFiscalYear={selectedFiscalYear}
@@ -362,6 +371,7 @@ export const App: React.FC = () => {
           <LeaveBalanceView
             staffList={staffList}
             records={records}
+            onEditRecord={handleEditLeaveRecord}
             onOpenPrintLeave={setPrintingRecord}
             selectedFiscalYear={selectedFiscalYear}
             availableFiscalYears={availableFiscalYears}

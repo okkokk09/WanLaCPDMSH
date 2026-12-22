@@ -68,6 +68,7 @@ export type LeavePeriod = 'full' | 'morning' | 'afternoon';
  */
 export interface LeaveRecord {
   id: string;               // รหัสเฉพาะของรายการบันทึก (เช่น rec-1790580360544)
+  refId?: string;           // เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ (Optional เช่น "70-001", "70-042")
   staffId: string;          // รหัสบุคลากรที่ขอลา (อ้างอิง Staff.id)
   leaveTypeId: LeaveTypeId; // ประเภทการลา
   startDate: string;        // วันที่เริ่มลา (รูปแบบ YYYY-MM-DD สากล)

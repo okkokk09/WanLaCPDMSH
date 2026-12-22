@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Calendar, AlertTriangle, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { X, Calendar, AlertTriangle, CheckCircle2, Clock, Sparkles, FileText, Wand2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { Staff, LeaveRecord, LeaveTypeId, LeavePeriod } from '../types';
 import { LEAVE_TYPES, LEAVE_TYPE_MAP } from '../utils/constants';
 import {
   toDateString,
   formatThaiDateShort,
+  formatBinderMonthLabel,
+  suggestNextRefId,
   getLeaveDaysBreakdown,
   getFiscalYear,
   findOverlappingLeaveConflicts,
@@ -53,6 +55,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
   const period: LeavePeriod = 'full'; // ลาเต็มวัน
   const [skipWeekends, setSkipWeekends] = useState<boolean>(true); // ไม่นับรวมวันหยุดเสาร์-อาทิตย์และวันหยุดราชการ
   const [reason, setReason] = useState<string>('');
+  const [refId, setRefId] = useState<string>(''); // เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ (Optional)
   const [status, setStatus] = useState<'approved' | 'pending' | 'rejected'>('approved');
 
   // รีเซ็ตหรือกำหนดค่าเริ่มต้นในฟอร์มเมื่อ Modal เปิด
@@ -67,6 +70,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
         setEndDate(initialRecord.endDate);
         setSkipWeekends(initialRecord.skipWeekends);
         setReason(initialRecord.reason);
+        setRefId(initialRecord.refId || '');
         setStatus(initialRecord.status);
       } else {
         // กรณีบันทึกข้อมูลใหม่
@@ -77,6 +81,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
         setEndDate(d);
         setSkipWeekends(true);
         setReason('');
+        setRefId('');
         setStatus('approved');
       }
     }
@@ -192,6 +197,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       daysCount: calculatedDays,
       skipWeekends,
       reason: reason.trim(),
+      refId: refId.trim() || undefined,
       status,
     });
 
@@ -492,6 +498,39 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
               <span className="font-medium">หลังลาจะเหลือ {Math.max(0, remainingDays - calculatedDays)} วัน</span>
             </div>
           )}
+
+          {/* Ref ID (เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ - Optional) */}
+          <div className="p-3.5 bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ (Ref ID)</span>
+                <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">(ไม่บังคับ)</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setRefId(suggestNextRefId(startFiscalYear, existingRecords))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold transition-colors cursor-pointer"
+                title={`แนะนำเลขที่รับถัดไปสำหรับปีงบประมาณ ${startFiscalYear}`}
+              >
+                <Wand2 className="w-3 h-3" />
+                <span>แนะนำเลขอัตโนมัติ ({suggestNextRefId(startFiscalYear, existingRecords)})</span>
+              </button>
+            </div>
+            <input
+              type="text"
+              value={refId}
+              onChange={(e) => setRefId(e.target.value)}
+              placeholder={`เช่น ${suggestNextRefId(startFiscalYear, existingRecords)} (เว้นว่างได้หากยังไม่ได้รับเลข)`}
+              className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-800 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>ใช้เชื่อมโยงใบลากับแฟ้มเอกสารจริง (รูปแบบ [ปีงบฯ 2 หลัก]-[รัน 3 หลัก])</span>
+              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                ตัวคั่นแฟ้ม: {formatBinderMonthLabel(startDate)}
+              </span>
+            </div>
+          </div>
 
           {/* Reason input */}
           <div>

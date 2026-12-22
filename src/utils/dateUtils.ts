@@ -48,6 +48,48 @@ export function formatThaiDateShort(dateStr: string): string {
 }
 
 /**
+ * แปลงวันที่ (YYYY-MM-DD) เป็นป้าย "เดือน/ปี (ตามตัวคั่นแฟ้ม)" เช่น "ต.ค. 69", "ม.ค. 70"
+ * เพื่อใช้อ้างอิงตัวคั่นเดือนในแฟ้มเอกสารจริง (เรียงตามปีงบประมาณ ต.ค.–ก.ย.)
+ */
+export function formatBinderMonthLabel(dateStr: string): string {
+  if (!dateStr) return '-';
+  const parts = dateStr.trim().split('-');
+  if (parts.length !== 3) return '-';
+  let y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (isNaN(y) || isNaN(m) || m < 1 || m > 12) return '-';
+  if (y < 2400) y += 543;
+  const shortMonth = THAI_MONTHS_SHORT[m - 1] || '';
+  const shortYear = String(y).slice(-2);
+  return `${shortMonth} ${shortYear}`;
+}
+
+/**
+ * แนะนำเลขที่รับ / รหัสแฟ้มถัดไปอัตโนมัติ (Auto-suggest Ref ID)
+ * รูปแบบ: [ปีงบประมาณ 2 หลักท้าย]-[รัน 3 หลัก] เช่น "70-001", "70-002"
+ * โดยหาลำดับสูงสุดที่มีอยู่แล้วในปีงบประมาณนั้นๆ แล้วบวกเพิ่ม 1
+ */
+export function suggestNextRefId(fiscalYear: number, existingRecords: LeaveRecord[]): string {
+  const fyShort = String(fiscalYear).slice(-2);
+  const pattern = new RegExp(`^${fyShort}-(\\d+)$`);
+  let maxSeq = 0;
+
+  for (const r of existingRecords) {
+    const raw = (r.refId || '').trim();
+    if (!raw) continue;
+    const match = raw.match(pattern);
+    if (match) {
+      const seq = parseInt(match[1], 10);
+      if (!isNaN(seq) && seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+  }
+
+  return `${fyShort}-${String(maxSeq + 1).padStart(3, '0')}`;
+}
+
+/**
  * แปลงวันที่ในรูปแบบ YYYY-MM-DD เป็นวันที่ไทยแบบเต็มพร้อมปี พ.ศ.
  * ตัวอย่าง: "2026-03-12" -> "12 มีนาคม 2569"
  */

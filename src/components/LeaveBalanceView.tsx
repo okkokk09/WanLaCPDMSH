@@ -4,6 +4,8 @@ import {
   FileSpreadsheet,
   FileText,
   Printer,
+  Pencil,
+  FolderOpen,
   ShieldAlert,
   ShieldCheck,
   PieChart,
@@ -17,6 +19,7 @@ import {
   getCurrentFiscalYear,
   formatFiscalYearLabel,
   formatThaiDateFull,
+  formatBinderMonthLabel,
 } from '../utils/dateUtils';
 
 /**
@@ -25,6 +28,7 @@ import {
 interface LeaveBalanceViewProps {
   staffList: Staff[];                                         // รายชื่อบุคลากรทั้งหมด
   records: LeaveRecord[];                                     // รายการประวัติการลาทั้งหมด
+  onEditRecord?: (record: LeaveRecord) => void;               // เปิด Modal แก้ไขรายการลา (กรอก Ref ID ย้อนหลัง)
   onOpenPrintLeave?: (record: LeaveRecord) => void;           // เปิด Modal พิมพ์ใบลา
   selectedFiscalYear?: number | 'all';                       // ปีงบประมาณที่เลือกจาก Navbar หรือ State ส่วนกลาง
   availableFiscalYears?: number[];                            // รายการปีงบประมาณที่มีข้อมูล
@@ -38,6 +42,7 @@ interface LeaveBalanceViewProps {
 export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
   staffList,
   records,
+  onEditRecord,
   onOpenPrintLeave,
   selectedFiscalYear: selectedFiscalYearProp,
   availableFiscalYears: availableFiscalYearsProp,
@@ -458,11 +463,13 @@ export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
+                        <th className="py-2.5 px-3 whitespace-nowrap">เลขที่รับ</th>
+                        <th className="py-2.5 px-2 whitespace-nowrap text-center">ตัวคั่นแฟ้ม</th>
                         <th className="py-2.5 px-3">ประเภทการลา</th>
                         <th className="py-2.5 px-3">ช่วงวันที่ลา</th>
                         <th className="py-2.5 px-3 text-center">จำนวนวัน</th>
                         <th className="py-2.5 px-3">เหตุผล</th>
-                        <th className="py-2.5 px-3 text-right">พิมพ์ใบลา</th>
+                        <th className="py-2.5 px-3 text-right">จัดการ</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -470,6 +477,21 @@ export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
                         const lt = LEAVE_TYPE_MAP.get(r.leaveTypeId);
                         return (
                           <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {r.refId ? (
+                                <span className="inline-flex px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono font-bold text-[11px]">
+                                  {r.refId}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-[10px] font-semibold">
+                                <FolderOpen className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                <span>{formatBinderMonthLabel(r.startDate)}</span>
+                              </span>
+                            </td>
                             <td className="py-2.5 px-3">
                               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${lt?.color.badge || ''}`}>
                                 {lt?.name || r.leaveTypeId}
@@ -485,20 +507,35 @@ export const LeaveBalanceView: React.FC<LeaveBalanceViewProps> = ({
                             <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
                               {r.reason || '-'}
                             </td>
-                            <td className="py-2.5 px-3 text-right">
-                              {onOpenPrintLeave && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setViewingStaff(null);
-                                    onOpenPrintLeave(r);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px] cursor-pointer"
-                                >
-                                  <Printer className="w-3.5 h-3.5" />
-                                  <span>พิมพ์</span>
-                                </button>
-                              )}
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                {onEditRecord && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setViewingStaff(null);
+                                      onEditRecord(r);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-semibold text-[11px] cursor-pointer"
+                                    title="แก้ไข / กรอกเลขที่รับ (Ref ID)"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {onOpenPrintLeave && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setViewingStaff(null);
+                                      onOpenPrintLeave(r);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px] cursor-pointer"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                    <span>พิมพ์</span>
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
