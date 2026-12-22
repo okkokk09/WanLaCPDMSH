@@ -57,10 +57,13 @@ def get_github_token():
     """
     try:
         if "GITHUB_TOKEN" in st.secrets:
-            return st.secrets["GITHUB_TOKEN"]
+            val = str(st.secrets["GITHUB_TOKEN"]).strip()
+            if val:
+                return val
     except Exception:
         pass
-    return os.environ.get("GITHUB_TOKEN", None)
+    env_val = os.environ.get("GITHUB_TOKEN", None)
+    return env_val.strip() if env_val else None
 
 def load_records():
     """
