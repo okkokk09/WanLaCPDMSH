@@ -55,7 +55,8 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
   const period: LeavePeriod = 'full'; // ลาเต็มวัน
   const [skipWeekends, setSkipWeekends] = useState<boolean>(true); // ไม่นับรวมวันหยุดเสาร์-อาทิตย์และวันหยุดราชการ
   const [reason, setReason] = useState<string>('');
-  const [refId, setRefId] = useState<string>(''); // เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ (Optional)
+  const [refId, setRefId] = useState<string>(''); // เลขที่อ้างอิงแฟ้ม (Ref ID - Optional)
+  const [isRefIdEdited, setIsRefIdEdited] = useState<boolean>(false);
   const [status, setStatus] = useState<'approved' | 'pending' | 'rejected'>('approved');
 
   // รีเซ็ตหรือกำหนดค่าเริ่มต้นในฟอร์มเมื่อ Modal เปิด
@@ -71,9 +72,10 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
         setSkipWeekends(initialRecord.skipWeekends);
         setReason(initialRecord.reason);
         setRefId(initialRecord.refId || '');
+        setIsRefIdEdited(true);
         setStatus(initialRecord.status);
       } else {
-        // กรณีบันทึกข้อมูลใหม่
+        // กรณีบันทึกข้อมูลใหม่: แนะนำเลขที่อ้างอิงแฟ้ม (Ref ID) ถัดไปให้อัตโนมัติ (แก้ไขหรือลบออกเองได้)
         setStaffId('');
         setLeaveTypeId('sick');
         const d = defaultDate || toDateString(new Date());
@@ -81,16 +83,24 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
         setEndDate(d);
         setSkipWeekends(true);
         setReason('');
-        setRefId('');
+        setRefId(suggestNextRefId(getFiscalYear(d), existingRecords));
+        setIsRefIdEdited(false);
         setStatus('approved');
       }
     }
-  }, [isOpen, initialRecord, staffList, defaultDate]);
+  }, [isOpen, initialRecord, staffList, defaultDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // คำนวณปีงบประมาณของวันที่เริ่มลาและสิ้นสุดลา
   const startFiscalYear = useMemo(() => getFiscalYear(startDate), [startDate]);
   const endFiscalYear = useMemo(() => getFiscalYear(endDate), [endDate]);
   const isCrossFiscalYear = startFiscalYear !== endFiscalYear;
+
+  // หากเป็นการบันทึกใหม่และผู้ใช้ยังไม่ได้แก้ไข Ref ID เอง ให้ปรับเลขแนะนำตามปีงบประมาณของวันที่เริ่มลาอัตโนมัติ
+  useEffect(() => {
+    if (isOpen && !initialRecord && !isRefIdEdited) {
+      setRefId(suggestNextRefId(startFiscalYear, existingRecords));
+    }
+  }, [isOpen, initialRecord, isRefIdEdited, startFiscalYear, existingRecords]);
 
   // คำนวณสรุปสถิติวันลาของบุคลากรทุกคนแยกตามปีงบประมาณของวันที่เริ่มลา (ไม่นำปีงบประมาณอื่นมาปน)
   const staffSummaries = useMemo(() => {
@@ -499,19 +509,22 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
             </div>
           )}
 
-          {/* Ref ID (เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ - Optional) */}
+          {/* Ref ID (เลขที่อ้างอิงแฟ้มกระดาษ - Optional) */}
           <div className="p-3.5 bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>เลขที่รับ / รหัสอ้างอิงแฟ้มกระดาษ (Ref ID)</span>
-                <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">(ไม่บังคับ)</span>
+                <span>เลขที่อ้างอิงแฟ้ม (Ref ID)</span>
+                <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">(แก้ไขหรือเว้นว่างได้)</span>
               </label>
               <button
                 type="button"
-                onClick={() => setRefId(suggestNextRefId(startFiscalYear, existingRecords))}
+                onClick={() => {
+                  setRefId(suggestNextRefId(startFiscalYear, existingRecords));
+                  setIsRefIdEdited(false);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold transition-colors cursor-pointer"
-                title={`แนะนำเลขที่รับถัดไปสำหรับปีงบประมาณ ${startFiscalYear}`}
+                title={`แนะนำเลขที่อ้างอิงแฟ้มถัดไปสำหรับปีงบประมาณ ${startFiscalYear}`}
               >
                 <Wand2 className="w-3 h-3" />
                 <span>แนะนำเลขอัตโนมัติ ({suggestNextRefId(startFiscalYear, existingRecords)})</span>
@@ -520,7 +533,10 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
             <input
               type="text"
               value={refId}
-              onChange={(e) => setRefId(e.target.value)}
+              onChange={(e) => {
+                setRefId(e.target.value);
+                setIsRefIdEdited(true);
+              }}
               placeholder={`เช่น ${suggestNextRefId(startFiscalYear, existingRecords)} (เว้นว่างได้หากยังไม่ได้รับเลข)`}
               className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-800 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 transition-all"
             />

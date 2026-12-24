@@ -61,6 +61,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>('all'); // กรองตามเดือนของแฟ้ม (YYYY-MM) สำหรับพิมพ์ใบปะหน้าแฟ้มรายเดือน
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc'); // desc = ล่าสุดอยู่บน, asc = เก่าไปใหม่ (เรียงตามแฟ้ม ต.ค.-ก.ย.)
   const [localFiscalYear, setLocalFiscalYear] = useState<number>(currentFY);
 
@@ -75,14 +76,42 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
     return availableFiscalYearsProp ?? getAvailableFiscalYears(records);
   }, [availableFiscalYearsProp, records]);
 
-  // จัดการการเปลี่ยนปีงบประมาณ
+  // จัดการการเปลี่ยนปีงบประมาณ (พร้อมรีเซ็ตตัวกรองเดือนกลับเป็นทุกเดือน)
   const handleFiscalYearChange = (fy: number) => {
+    setSelectedMonth('all');
     if (onSelectFiscalYearProp) {
       onSelectFiscalYearProp(fy);
     } else {
       setLocalFiscalYear(fy);
     }
   };
+
+  // รายการ 12 เดือนของปีงบประมาณที่เลือก (เรียงตามตัวคั่นแฟ้ม ต.ค. -> ก.ย.)
+  const fiscalYearMonths = useMemo(() => {
+    const startYearCE = activeFiscalYear - 544; // ต.ค. - ธ.ค.
+    const endYearCE = activeFiscalYear - 543;   // ม.ค. - ก.ย.
+    const monthsOrder = [
+      { y: startYearCE, m: 10 },
+      { y: startYearCE, m: 11 },
+      { y: startYearCE, m: 12 },
+      { y: endYearCE, m: 1 },
+      { y: endYearCE, m: 2 },
+      { y: endYearCE, m: 3 },
+      { y: endYearCE, m: 4 },
+      { y: endYearCE, m: 5 },
+      { y: endYearCE, m: 6 },
+      { y: endYearCE, m: 7 },
+      { y: endYearCE, m: 8 },
+      { y: endYearCE, m: 9 },
+    ];
+    return monthsOrder.map(({ y, m }) => {
+      const ym = `${y}-${String(m).padStart(2, '0')}`;
+      return {
+        value: ym,
+        label: formatBinderMonthLabel(`${ym}-01`),
+      };
+    });
+  }, [activeFiscalYear]);
 
   // แผนผัง Map เพื่อค้นหาข้อมูลบุคลากรจาก staffId ได้อย่างรวดเร็ว (O(1))
   const staffMap = useMemo(() => new Map(staffList.map((s) => [s.id, s])), [staffList]);
@@ -136,6 +165,11 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
           return false;
         }
 
+        // 6. กรองตามเดือนของแฟ้ม (YYYY-MM)
+        if (selectedMonth !== 'all' && !r.startDate.startsWith(selectedMonth)) {
+          return false;
+        }
+
         return true;
       })
       // จัดเรียงตามวันที่เริ่มลา (ล่าสุดอยู่บน หรือ เก่าไปใหม่ตามลำดับแฟ้ม ต.ค.–ก.ย.)
@@ -143,7 +177,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
         const diff = new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
         return sortOrder === 'desc' ? -diff : diff;
       });
-  }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, activeFiscalYear, sortOrder]);
+  }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, selectedMonth, activeFiscalYear, sortOrder]);
 
   // คำนวณผลรวมจำนวนวันลาของรายการที่กรองได้
   const totalFilteredDays = useMemo(() => {
@@ -154,7 +188,8 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
     Boolean(searchQuery.trim()) ||
     selectedType !== 'all' ||
     selectedDept !== 'all' ||
-    selectedStaffId !== 'all';
+    selectedStaffId !== 'all' ||
+    selectedMonth !== 'all';
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto space-y-4 animate-in fade-in duration-200 pr-1">
@@ -222,7 +257,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
       {/* Filter and Search Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           {/* Fiscal Year Filter */}
           <div>
             <select
@@ -236,6 +271,25 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
               {availableFiscalYearsList.map((fy) => (
                 <option key={fy} value={fy} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-semibold">
                   {formatFiscalYearLabel(fy)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Monthly Binder Filter */}
+          <div>
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="w-full px-3 py-2 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl text-xs text-amber-900 dark:text-amber-200 font-semibold focus:outline-hidden focus:ring-2 focus:ring-amber-500 cursor-pointer shadow-2xs"
+              title="กรองตามเดือนของแฟ้ม (สำหรับพิมพ์ใบปะหน้าแฟ้มรายเดือน)"
+            >
+              <option value="all" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                ทุกเดือน (ต.ค.–ก.ย.)
+              </option>
+              {fiscalYearMonths.map((m) => (
+                <option key={m.value} value={m.value} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+                  แฟ้มเดือน: {m.label}
                 </option>
               ))}
             </select>
@@ -326,6 +380,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
                   setSelectedType('all');
                   setSelectedDept('all');
                   setSelectedStaffId('all');
+                  setSelectedMonth('all');
                 }}
                 className="text-xs text-rose-500 hover:text-rose-700 font-medium cursor-pointer"
               >
