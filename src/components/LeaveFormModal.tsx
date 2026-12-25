@@ -155,6 +155,23 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
 
   const hasOverlapConflict = overlappingConflicts.length > 0;
 
+  // ตรวจสอบเลขที่อ้างอิงแฟ้ม (Ref ID) ซ้ำกับรายการอื่นในระบบ (ป้องกันการกรอกเลขซ้ำ)
+  const duplicateRefIdConflict = useMemo(() => {
+    const normalized = refId.trim().toLowerCase();
+    if (!normalized) return null;
+    const match = existingRecords.find(
+      (r) => r.id !== initialRecord?.id && (r.refId || '').trim().toLowerCase() === normalized
+    );
+    if (!match) return null;
+    const matchStaff = staffList.find((s) => s.id === match.staffId);
+    return {
+      record: match,
+      staffName: matchStaff?.name || 'บุคลากร',
+    };
+  }, [refId, existingRecords, initialRecord, staffList]);
+
+  const hasDuplicateRefId = Boolean(duplicateRefIdConflict);
+
   const formatPeriodLabel = (p?: LeavePeriod) => {
     if (p === 'morning') return 'ครึ่งวันเช้า';
     if (p === 'afternoon') return 'ครึ่งวันบ่าย';
@@ -182,7 +199,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       );
       return;
     }
-    if (hasOverlapConflict) {
+    if (hasOverlapConflict || hasDuplicateRefId) {
       return;
     }
     if (calculatedDays <= 0) {
@@ -538,8 +555,36 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
                 setIsRefIdEdited(true);
               }}
               placeholder={`เช่น ${suggestNextRefId(startFiscalYear, existingRecords)} (เว้นว่างได้หากยังไม่ได้รับเลข)`}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-800 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 transition-all"
+              className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm font-mono text-slate-800 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:outline-hidden focus:ring-2 transition-all ${
+                hasDuplicateRefId
+                  ? 'border-red-400 dark:border-red-600 focus:ring-red-500'
+                  : 'border-slate-300 dark:border-slate-700 focus:ring-indigo-500'
+              }`}
             />
+            {duplicateRefIdConflict && (
+              <div
+                role="alert"
+                className="p-2.5 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-700 rounded-lg flex flex-wrap items-center justify-between gap-2 text-[11px] text-red-800 dark:text-red-200"
+              >
+                <div className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                  <span>
+                    <b>เลขที่อ้างอิงซ้ำ!</b> เลข <b className="font-mono">{refId.trim()}</b> ถูกใช้แล้วกับ{' '}
+                    <b>{duplicateRefIdConflict.staffName}</b> ({formatThaiDateShort(duplicateRefIdConflict.record.startDate)})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefId(suggestNextRefId(startFiscalYear, existingRecords));
+                    setIsRefIdEdited(false);
+                  }}
+                  className="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white font-semibold text-[11px] cursor-pointer shrink-0"
+                >
+                  ใช้เลขถัดไป ({suggestNextRefId(startFiscalYear, existingRecords)})
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
               <span>ใช้เชื่อมโยงใบลากับแฟ้มเอกสารจริง (รูปแบบ [ปีงบฯ 2 หลัก]-[รัน 3 หลัก])</span>
               <span className="font-semibold text-indigo-600 dark:text-indigo-400">
@@ -592,9 +637,9 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={hasOverlapConflict || isCrossFiscalYear}
+              disabled={hasOverlapConflict || isCrossFiscalYear || hasDuplicateRefId}
               className={`px-6 py-2 text-white text-sm font-semibold rounded-xl shadow-sm transition-all ${
-                hasOverlapConflict || isCrossFiscalYear
+                hasOverlapConflict || isCrossFiscalYear || hasDuplicateRefId
                   ? 'bg-slate-400 dark:bg-slate-700 cursor-not-allowed opacity-70'
                   : 'bg-indigo-600 hover:bg-indigo-700 hover:shadow cursor-pointer'
               }`}

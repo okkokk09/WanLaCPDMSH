@@ -441,19 +441,33 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {cell.dayNumber}
                     </span>
 
-                    {isAdmin && cell.isCurrentMonth && onOpenNewLeaveOnDate && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenNewLeaveOnDate(cell.dateStr);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 sm:p-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 rounded-md transition-all cursor-pointer"
-                        title="บันทึกการลาในวันนี้"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {leavesOnDay.length >= 2 && cell.isCurrentMonth && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none border ${
+                            leavesOnDay.length >= 3
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                              : 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                          }`}
+                          title={`มีผู้ลาทั้งหมด ${leavesOnDay.length} คนในวันนี้ (คลิกเพื่อดูรายชื่อทั้งหมด)`}
+                        >
+                          {leavesOnDay.length} คน
+                        </span>
+                      )}
+                      {isAdmin && cell.isCurrentMonth && onOpenNewLeaveOnDate && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenNewLeaveOnDate(cell.dateStr);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 sm:p-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 rounded-md transition-all cursor-pointer"
+                          title="บันทึกการลาในวันนี้"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Holiday Badge */}
@@ -500,6 +514,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     );
                   })}
                 </div>
+                {leavesOnDay.length > 2 && cell.isCurrentMonth && (
+                  <div className="flex-shrink-0 shrink-0 pt-0.5 text-center text-[9px] font-bold text-indigo-600 dark:text-indigo-400 bg-gradient-to-t from-white/95 dark:from-slate-900/95 to-transparent">
+                    ดูทั้งหมด ({leavesOnDay.length} คน)
+                  </div>
+                )}
               </div>
             );
           })}
