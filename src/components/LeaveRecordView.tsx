@@ -66,7 +66,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>('all'); // กรองตามเดือนของแฟ้ม (YYYY-MM) สำหรับพิมพ์ใบปะหน้าแฟ้มรายเดือน
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc'); // desc = ล่าสุดอยู่บน, asc = เก่าไปใหม่ (เรียงตามแฟ้ม ต.ค.-ก.ย.)
+  const [sortOrder, setSortOrder] = useState<'date_desc' | 'date_asc' | 'ref_asc' | 'ref_desc'>('date_desc');
   const [localFiscalYear, setLocalFiscalYear] = useState<number>(currentFY);
 
   // ปีงบประมาณที่ใช้งานจริง (แยกขาดแต่ละปีงบประมาณ ไม่ปนกัน)
@@ -176,10 +176,23 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
         return true;
       })
-      // จัดเรียงตามวันที่เริ่มลา (ล่าสุดอยู่บน หรือ เก่าไปใหม่ตามลำดับแฟ้ม ต.ค.–ก.ย.)
+      // จัดเรียงตามวันที่ลา หรือตามเลขที่รับ (Ref ID) แบบเรียงตัวเลขธรรมชาติ (70-001 -> 70-040)
       .sort((a, b) => {
+        if (sortOrder === 'ref_asc' || sortOrder === 'ref_desc') {
+          const refA = (a.refId || '').trim();
+          const refB = (b.refId || '').trim();
+          // รายการที่ยังไม่มีเลขที่รับให้ไปอยู่ท้ายสุดเสมอ
+          if (!refA && !refB) {
+            return new Date(b.startDate).getTime() - new Date(a.startDate).getTime();
+          }
+          if (!refA) return 1;
+          if (!refB) return -1;
+          const cmp = refA.localeCompare(refB, 'th', { numeric: true, sensitivity: 'base' });
+          if (cmp !== 0) return sortOrder === 'ref_asc' ? cmp : -cmp;
+          return new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+        }
         const diff = new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
-        return sortOrder === 'desc' ? -diff : diff;
+        return sortOrder === 'date_desc' ? -diff : diff;
       });
   }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, selectedMonth, activeFiscalYear, sortOrder]);
 
@@ -381,15 +394,20 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
             )
           </div>
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] transition-colors cursor-pointer"
-              title="สลับการเรียงลำดับวันที่"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{sortOrder === 'desc' ? 'เรียง: ล่าสุดอยู่บน' : 'เรียง: เก่าไปใหม่ (ตามแฟ้ม ต.ค.–ก.ย.)'}</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px]">
+              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <select
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as 'date_desc' | 'date_asc' | 'ref_asc' | 'ref_desc')}
+                className="bg-transparent text-slate-700 dark:text-slate-200 font-semibold focus:outline-hidden cursor-pointer"
+                title="เลือกรูปแบบการเรียงลำดับข้อมูล"
+              >
+                <option value="date_desc" className="bg-white dark:bg-slate-900">เรียง: วันที่ลาล่าสุดอยู่บน</option>
+                <option value="date_asc" className="bg-white dark:bg-slate-900">เรียง: วันที่ลาเก่าไปใหม่ (ต.ค.–ก.ย.)</option>
+                <option value="ref_asc" className="bg-white dark:bg-slate-900">เรียง: เลขที่รับ น้อย → มาก (001 → ล่าสุด)</option>
+                <option value="ref_desc" className="bg-white dark:bg-slate-900">เรียง: เลขที่รับ มาก → น้อย (ล่าสุด → 001)</option>
+              </select>
+            </div>
             {hasSubFilters && (
               <button
                 onClick={() => {
@@ -427,7 +445,16 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider">
-                  <th className="py-3 px-4 whitespace-nowrap">เลขที่รับ (อ้างอิงแฟ้ม)</th>
+                  <th
+                    onClick={() => setSortOrder((prev) => (prev === 'ref_asc' ? 'ref_desc' : 'ref_asc'))}
+                    className="py-3 px-4 whitespace-nowrap cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 select-none"
+                    title="คลิกเพื่อเรียงตามเลขที่รับ (น้อย→มาก / มาก→น้อย)"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <span>เลขที่รับ (อ้างอิงแฟ้ม)</span>
+                      <ArrowUpDown className={`w-3 h-3 ${sortOrder === 'ref_asc' || sortOrder === 'ref_desc' ? 'text-indigo-600 dark:text-indigo-400' : 'opacity-40'}`} />
+                    </span>
+                  </th>
                   <th className="py-3 px-3 whitespace-nowrap text-center">เดือน/ปี (ตัวคั่นแฟ้ม)</th>
                   <th className="py-3 px-4">บุคลากร</th>
                   <th className="py-3 px-4">ประเภทการลา</th>
