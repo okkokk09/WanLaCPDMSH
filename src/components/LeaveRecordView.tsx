@@ -6,6 +6,8 @@ import {
   FileText,
   Trash2,
   Pencil,
+  Ban,
+  RotateCcw,
   ArrowUpDown,
   Calendar,
   CheckCircle,
@@ -33,6 +35,7 @@ interface LeaveRecordViewProps {
   records: LeaveRecord[];                                     // รายการประวัติการลาทั้งหมด
   onOpenNewLeave: () => void;                                 // ฟังก์ชันเปิด Modal บันทึกการลาใหม่
   onEditRecord?: (record: LeaveRecord) => void;               // ฟังก์ชันแก้ไขรายการลา (เช่น กรอก Ref ID ย้อนหลัง)
+  onToggleCancelRecord?: (recordId: string, nextStatus: 'rejected' | 'approved') => void; // ยกเลิกวันลา (คืนวันลา) หรือกู้คืน
   onDeleteRecord: (recordId: string) => void;                 // ฟังก์ชันลบรายการลา
   onOpenPrintLeave?: (record: LeaveRecord) => void;           // ฟังก์ชันเปิดพิมพ์ใบลามาตรฐาน
   selectedFiscalYear?: number | 'all';                       // ปีงบประมาณที่เลือกจาก Navbar หรือ State ส่วนกลาง
@@ -49,6 +52,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
   records,
   onOpenNewLeave,
   onEditRecord,
+  onToggleCancelRecord,
   onDeleteRecord,
   onOpenPrintLeave,
   selectedFiscalYear: selectedFiscalYearProp,
@@ -179,9 +183,16 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
       });
   }, [records, staffMap, searchQuery, selectedType, selectedDept, selectedStaffId, selectedMonth, activeFiscalYear, sortOrder]);
 
-  // คำนวณผลรวมจำนวนวันลาของรายการที่กรองได้
+  // คำนวณผลรวมจำนวนวันลาของรายการที่กรองได้ (ไม่นับรวมรายการที่ยกเลิกวันลาแล้ว)
   const totalFilteredDays = useMemo(() => {
-    return filteredRecords.reduce((sum, r) => sum + r.daysCount, 0);
+    return filteredRecords
+      .filter((r) => r.status !== 'rejected')
+      .reduce((sum, r) => sum + r.daysCount, 0);
+  }, [filteredRecords]);
+
+  // จำนวนรายการที่ถูกยกเลิกวันลาในรายการที่กรองได้
+  const cancelledCount = useMemo(() => {
+    return filteredRecords.filter((r) => r.status === 'rejected').length;
   }, [filteredRecords]);
 
   const hasSubFilters =
@@ -360,8 +371,14 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
           <div>
             พบข้อมูลการลาในปีงบประมาณ <b>{activeFiscalYear}</b> ทั้งหมด{' '}
-            <b className="text-slate-800 dark:text-slate-200">{filteredRecords.length}</b> รายการ (รวม{' '}
-            <b className="text-indigo-600 dark:text-indigo-400">{totalFilteredDays}</b> วัน)
+            <b className="text-slate-800 dark:text-slate-200">{filteredRecords.length}</b> รายการ (รวมวันลาที่ใช้จริง{' '}
+            <b className="text-indigo-600 dark:text-indigo-400">{totalFilteredDays}</b> วัน
+            {cancelledCount > 0 && (
+              <span className="text-rose-600 dark:text-rose-400 font-medium">
+                {' '}• ยกเลิกวันลา {cancelledCount} รายการ
+              </span>
+            )}
+            )
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -425,9 +442,17 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
                 {filteredRecords.map((r) => {
                   const staff = staffMap.get(r.staffId);
                   const leaveType = LEAVE_TYPE_MAP.get(r.leaveTypeId);
+                  const isCancelled = r.status === 'rejected';
 
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                    <tr
+                      key={r.id}
+                      className={`transition-colors ${
+                        isCancelled
+                          ? 'bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/35'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
                       {/* Ref ID */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         {r.refId ? (
@@ -469,7 +494,7 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
                       {/* Date Range */}
                       <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300 font-medium">
-                        <div>
+                        <div className={isCancelled ? 'line-through text-slate-400 dark:text-slate-500' : ''}>
                           {formatThaiDateShort(r.startDate)}
                           {r.startDate !== r.endDate && (
                             <span className="block text-[11px] text-slate-400 dark:text-slate-500">
@@ -484,7 +509,18 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
 
                       {/* Days count */}
                       <td className="py-3.5 px-4 text-center font-bold text-slate-900 dark:text-white">
-                        {r.daysCount} วัน
+                        {isCancelled ? (
+                          <div className="flex flex-col items-center">
+                            <span className="line-through text-slate-400 dark:text-slate-500 font-medium">
+                              {r.daysCount} วัน
+                            </span>
+                            <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                              (คืนวันลาแล้ว)
+                            </span>
+                          </div>
+                        ) : (
+                          <span>{r.daysCount} วัน</span>
+                        )}
                       </td>
 
                       {/* Reason */}
@@ -493,15 +529,22 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4 text-center">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            r.status === 'approved'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            r.status === 'rejected'
+                              ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700'
+                              : r.status === 'approved'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                           }`}
                         >
-                          {r.status === 'approved' ? (
+                          {r.status === 'rejected' ? (
+                            <>
+                              <Ban className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                              ยกเลิกวันลา
+                            </>
+                          ) : r.status === 'approved' ? (
                             <>
                               <CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                               อนุมัติ
@@ -516,8 +559,45 @@ export const LeaveRecordView: React.FC<LeaveRecordViewProps> = ({
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          {onToggleCancelRecord && (
+                            isCancelled ? (
+                              <button
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `ต้องการกู้คืนวันลาของ ${staff?.name || 'บุคลากรนี้'} (${formatThaiDateShort(r.startDate)} จำนวน ${r.daysCount} วัน) กลับเป็นสถานะ "อนุมัติ" ใช่หรือไม่?`
+                                    )
+                                  ) {
+                                    onToggleCancelRecord(r.id, 'approved');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors cursor-pointer"
+                                title="กู้คืนสถานะเป็นอนุมัติ (หักวันลากลับคืน)"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>กู้คืน</span>
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `ยืนยัน "ยกเลิกวันลา" ของ ${staff?.name || 'บุคลากรนี้'} (${formatThaiDateShort(r.startDate)} จำนวน ${r.daysCount} วัน) ใช่หรือไม่?\nระบบจะคืนวันลา ${r.daysCount} วันกลับเข้าโควตาให้อัตโนมัติ และซ่อนออกจากปฏิทิน (คงเลขที่รับเดิมไว้)`
+                                    )
+                                  ) {
+                                    onToggleCancelRecord(r.id, 'rejected');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
+                                title="ยกเลิกวันลาและคืนสิทธิ์วันลาในระบบ"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>ยกเลิกวันลา</span>
+                              </button>
+                            )
+                          )}
                           {onEditRecord && (
                             <button
                               onClick={() => onEditRecord(r)}

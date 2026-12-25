@@ -891,7 +891,7 @@ export function exportRecordsToExcel(records: LeaveRecord[], staffList: Staff[])
   const statusLabel = {
     approved: 'อนุมัติ',
     pending: 'รอตรวจสอบ',
-    rejected: 'ยกเลิก',
+    rejected: 'ยกเลิกวันลา',
   };
 
   const rows = records.map((r) => {
@@ -946,7 +946,7 @@ export function exportRecordsToCsv(records: LeaveRecord[], staffList: Staff[]): 
   const statusLabel = {
     approved: 'อนุมัติ',
     pending: 'รอตรวจสอบ',
-    rejected: 'ยกเลิก',
+    rejected: 'ยกเลิกวันลา',
   };
 
   const esc = (val: string | number) => `"${String(val ?? '').replace(/"/g, '""')}"`;

@@ -250,10 +250,20 @@ export const App: React.FC = () => {
     setRecords(updated);
   };
 
-  // ลบรายการลา
+  // ลบรายการลาถาวร
   const handleDeleteLeaveRecord = (recordId: string) => {
     if (userRole !== 'admin') return;
     const updated = records.filter((r) => r.id !== recordId);
+    saveLeaveRecords(updated);
+    setRecords(updated);
+  };
+
+  // เปลี่ยนสถานะรายการลา (ยกเลิกวันลา -> 'rejected' เพื่อคืนสิทธิ์วันลา, หรือกู้คืน -> 'approved')
+  const handleToggleCancelLeaveRecord = (recordId: string, nextStatus: 'rejected' | 'approved') => {
+    if (userRole !== 'admin') return;
+    const updated = records.map((r) =>
+      r.id === recordId ? { ...r, status: nextStatus } : r
+    );
     saveLeaveRecords(updated);
     setRecords(updated);
   };
@@ -347,6 +357,7 @@ export const App: React.FC = () => {
             records={records}
             onOpenNewLeave={handleOpenNewLeave}
             onEditRecord={handleEditLeaveRecord}
+            onToggleCancelRecord={handleToggleCancelLeaveRecord}
             onDeleteRecord={handleDeleteLeaveRecord}
             onOpenPrintLeave={setPrintingRecord}
             selectedFiscalYear={selectedFiscalYear}

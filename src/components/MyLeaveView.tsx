@@ -476,8 +476,8 @@ export const MyLeaveView: React.FC<MyLeaveViewProps> = ({
                           </span>
                         )}
                         {r.status === 'rejected' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                            ยกเลิก
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                            ยกเลิกวันลา
                           </span>
                         )}
                       </td>
