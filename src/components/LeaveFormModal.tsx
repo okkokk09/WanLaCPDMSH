@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Calendar, AlertTriangle, CheckCircle2, Clock, Sparkles, FileText, Wand2 } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { X, Calendar, AlertTriangle, CheckCircle2, Clock, Sparkles, FileText, Wand2, Search, ChevronDown, Check } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { Staff, LeaveRecord, LeaveTypeId, LeavePeriod } from '../types';
 import { LEAVE_TYPES, LEAVE_TYPE_MAP } from '../utils/constants';
@@ -49,6 +49,10 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
 
   // ฟิลด์ข้อมูลในฟอร์ม
   const [staffId, setStaffId] = useState<string>('');
+  const [staffSearchQuery, setStaffSearchQuery] = useState<string>('');
+  const [isStaffDropdownOpen, setIsStaffDropdownOpen] = useState<boolean>(false);
+  const staffDropdownRef = useRef<HTMLDivElement>(null);
+  const staffSearchInputRef = useRef<HTMLInputElement>(null);
   const [leaveTypeId, setLeaveTypeId] = useState<LeaveTypeId>('sick');
   const [startDate, setStartDate] = useState<string>(todayStr);
   const [endDate, setEndDate] = useState<string>(todayStr);
@@ -66,6 +70,8 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       if (initialRecord) {
         // กรณีแก้ไขข้อมูลเดิม
         setStaffId(initialRecord.staffId);
+        setStaffSearchQuery('');
+        setIsStaffDropdownOpen(false);
         setLeaveTypeId(initialRecord.leaveTypeId);
         setStartDate(initialRecord.startDate);
         setEndDate(initialRecord.endDate);
@@ -77,6 +83,8 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       } else {
         // กรณีบันทึกข้อมูลใหม่: แนะนำเลขที่อ้างอิงแฟ้ม (Ref ID) ถัดไปให้อัตโนมัติ (แก้ไขหรือลบออกเองได้)
         setStaffId('');
+        setStaffSearchQuery('');
+        setIsStaffDropdownOpen(false);
         setLeaveTypeId('sick');
         const d = defaultDate || toDateString(new Date());
         setStartDate(d);
@@ -89,6 +97,37 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
       }
     }
   }, [isOpen, initialRecord, staffList, defaultDate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ปิด Dropdown รายชื่อบุคลากรเมื่อคลิกด้านนอก
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (staffDropdownRef.current && !staffDropdownRef.current.contains(event.target as Node)) {
+        setIsStaffDropdownOpen(false);
+      }
+    };
+    if (isStaffDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      setTimeout(() => staffSearchInputRef.current?.focus(), 20);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isStaffDropdownOpen]);
+
+  const selectedStaff = useMemo(() => {
+    return staffList.find((s) => s.id === staffId) || null;
+  }, [staffList, staffId]);
+
+  const filteredStaffList = useMemo(() => {
+    const q = staffSearchQuery.trim().toLowerCase();
+    if (!q) return staffList;
+    return staffList.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.department.toLowerCase().includes(q) ||
+        s.position.toLowerCase().includes(q)
+    );
+  }, [staffList, staffSearchQuery]);
 
   // คำนวณปีงบประมาณของวันที่เริ่มลาและสิ้นสุดลา
   const startFiscalYear = useMemo(() => getFiscalYear(startDate), [startDate]);
@@ -284,26 +323,134 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {/* Step 1: Select Staff */}
-          <div>
+          {/* Step 1: Select Staff (Searchable Combobox) */}
+          <div ref={staffDropdownRef} className="relative">
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               บุคลากรผู้ขอลา <span className="text-rose-500">*</span>
             </label>
-            <select
-              value={staffId}
-              onChange={(e) => setStaffId(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-all cursor-pointer"
-              required
+            <div
+              onClick={() => setIsStaffDropdownOpen((prev) => !prev)}
+              className={`w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-sm flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                isStaffDropdownOpen
+                  ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-white dark:bg-slate-900'
+                  : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+              }`}
             >
-              <option value="" disabled className="bg-white dark:bg-slate-900 text-slate-400">
-                -- กรุณาเลือกบุคลากร (ไม่มี) --
-              </option>
-              {staffList.map((staff) => (
-                <option key={staff.id} value={staff.id} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200">
-                  {staff.name} ({staff.department} • {staff.position})
-                </option>
-              ))}
-            </select>
+              <div className="min-w-0 flex-1 truncate">
+                {selectedStaff ? (
+                  <span className="text-slate-900 dark:text-slate-100 font-medium">
+                    {selectedStaff.name}{' '}
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
+                      ({selectedStaff.department} • {selectedStaff.position})
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-slate-400 dark:text-slate-500">
+                    -- คลิกเพื่อพิมพ์ค้นหาและเลือกบุคลากร --
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {selectedStaff && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setStaffId('');
+                      setStaffSearchQuery('');
+                      setIsStaffDropdownOpen(true);
+                    }}
+                    className="p-0.5 rounded-md text-slate-400 hover:text-rose-500 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    title="ล้างการเลือกบุคลากร"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                    isStaffDropdownOpen ? 'rotate-180 text-indigo-500' : ''
+                  }`}
+                />
+              </div>
+            </div>
+
+            {isStaffDropdownOpen && (
+              <div className="absolute left-0 right-0 mt-1.5 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+                {/* Search Input inside Dropdown */}
+                <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                    <input
+                      ref={staffSearchInputRef}
+                      type="text"
+                      value={staffSearchQuery}
+                      onChange={(e) => setStaffSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setIsStaffDropdownOpen(false);
+                        } else if (e.key === 'Enter' && filteredStaffList.length > 0) {
+                          e.preventDefault();
+                          setStaffId(filteredStaffList[0].id);
+                          setStaffSearchQuery('');
+                          setIsStaffDropdownOpen(false);
+                        }
+                      }}
+                      placeholder="พิมพ์ชื่อ, นามสกุล, กลุ่มงาน หรือตำแหน่ง..."
+                      className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {staffSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaffSearchQuery('');
+                          staffSearchInputRef.current?.focus();
+                        }}
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Staff List */}
+                <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {filteredStaffList.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+                      ไม่พบรายชื่อบุคลากรที่ตรงกับ “{staffSearchQuery}”
+                    </div>
+                  ) : (
+                    filteredStaffList.map((staff) => {
+                      const isSelected = staff.id === staffId;
+                      return (
+                        <button
+                          key={staff.id}
+                          type="button"
+                          onClick={() => {
+                            setStaffId(staff.id);
+                            setStaffSearchQuery('');
+                            setIsStaffDropdownOpen(false);
+                          }}
+                          className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{staff.name}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {staff.department} • {staff.position}
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Step 2: Select Leave Type */}
