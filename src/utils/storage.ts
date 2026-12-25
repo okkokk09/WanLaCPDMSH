@@ -241,13 +241,6 @@ export const INITIAL_STAFF: Staff[] = [
     department: 'กลุ่มส่งเสริมและพัฒนาธุรกิจสหกรณ์',
     quotas: getDefaultQuotas(),
   },
-  {
-    id: 'staff-23',
-    name: 'นางจตุพร ศรีบุญมา',
-    position: 'เจ้าพนักงานส่งเสริมสหกรณ์',
-    department: 'กลุ่มส่งเสริมและพัฒนาธุรกิจสหกรณ์',
-    quotas: getDefaultQuotas(),
-  },
   // กลุ่มส่งเสริมและพัฒนาการบริหารการจัดการสหกรณ์
   {
     id: 'staff-24',
