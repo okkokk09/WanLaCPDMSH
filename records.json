@@ -406,20 +406,6 @@
     "createdAt": "2026-10-14T02:57:18.943Z"
   },
   {
-    "staffId": "staff-23",
-    "leaveTypeId": "vacation",
-    "startDate": "2026-10-26",
-    "endDate": "2026-10-30",
-    "period": "full",
-    "daysCount": 5,
-    "skipWeekends": true,
-    "reason": "",
-    "refId": "70-013",
-    "status": "approved",
-    "id": "rec-1791512900610",
-    "createdAt": "2026-10-09T02:28:20.610Z"
-  },
-  {
     "staffId": "staff-16",
     "leaveTypeId": "vacation",
     "startDate": "2026-10-09",
