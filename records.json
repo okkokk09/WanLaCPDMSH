@@ -2,6 +2,20 @@
   {
     "staffId": "staff-44",
     "leaveTypeId": "vacation",
+    "startDate": "2026-11-27",
+    "endDate": "2026-11-27",
+    "period": "full",
+    "daysCount": 1,
+    "skipWeekends": true,
+    "reason": "",
+    "refId": "70-040",
+    "status": "approved",
+    "id": "rec-1798173754876",
+    "createdAt": "2026-12-25T04:42:34.876Z"
+  },
+  {
+    "staffId": "staff-44",
+    "leaveTypeId": "vacation",
     "startDate": "2026-11-12",
     "endDate": "2026-11-13",
     "period": "full",
